@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>고양이 똥피하기-자회런 (슈터 & 자유이동)</title>
+    <!-- [글씨체] Google Fonts 연결 -->
+    <link href="https://fonts.googleapis.com/css2?family=Gmarket+Sans:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            margin: 0; 
+            /* [배경] 고양이 사진 */
+            background: url('https://png.pngtree.com/thumb_back/fh260/background/20240424/pngtree-three-color-cat-outdoor-at-park-in-leaves-at-cold-weather-image_15665660.jpg') center/cover no-repeat; 
+            display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; 
+            font-family: 'Gmarket Sans', sans-serif; 
+            -webkit-user-select: none; user-select: none;
+        }
+        #gameArea {
+            position: relative; /* 버튼 배치를 위한 기준점 */
+        }
+        #gameCanvas { 
+            background: rgba(0, 0, 0, 0.5); 
+            border: 5px solid #fff; 
+            box-shadow: 0 0 30px rgba(0,0,0,0.8); 
+            cursor: none; /* 마우스 커서 숨김 (플레이어가 커서) */
+            touch-action: none; 
+        }
+        /* [UI 업그레이드] 깔끔한 버튼 스타일 */
+        .game-btn {
+            display: none; /* 평소엔 숨김 */
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 15px 40px;
+            font-size: 20px;
+            font-family: 'Gmarket Sans', sans-serif;
+            font-weight: bold;
+            color: white;
+            background: #2196F3; /* 파란색 */
+            border: 2px solid white;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transition: 0.2s;
+            z-index: 10;
+        }
+        .game-btn:hover { background: #1976D2; transform: translateX(-50%) translateY(-2px); }
+        .game-btn:active { transform: translateX(-50%) translateY(1px); }
+
+        #retryBtn { top: 380px; } /* 다시시작 버튼 위치 */
+
+        #footer { 
+            position: absolute; bottom: 20px; color: white; cursor: pointer; 
+            padding: 10px; border-radius: 5px; 
+            font-size: 14px; text-decoration: none;
+        }
+        #footer:hover { background: rgba(255,255,255,0.2); color: #ffeb3b; }
+    </style>
+</head>
+<body>
+    <div id="gameArea">
+        <canvas id="gameCanvas"></canvas>
+        <!-- [UI 업그레이드] 다시시작 버튼 (HTML/CSS) -->
+        <button id="retryBtn" class="game-btn" onclick="resetGame()">다시 시작</button>
+    </div>
+    <a id="footer" href="https://youtube.com/@자회자회" target="_blank">made by @자회자회</a>
+
+    <!-- [배경음악] 루프 설정 완료 -->
+    <audio id="bgm" loop>
+        <source src="https://raw.githubusercontent.com/jihuluckyman/GATOSFUNK/1960dced9bd5ad5eabb85fbad07675d5fbd8a77b/GATO_ATACA.mp3" type="audio/mpeg">
+    </audio>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const GAME_WIDTH = 400;
+const GAME_HEIGHT = 700;
+canvas.width = GAME_WIDTH;
+canvas.height = GAME_HEIGHT;
+
+// 버튼 엘리먼트
+const retryBtn = document.getElementById('retryBtn');
+
+// 배경음악 엘리먼트
+const bgm = document.getElementById('bgm');
+
+const playerImg = new Image();
+// [플레이어] 사용자 이미지
+playerImg.src = 'https://i.ibb.co/ccXsT3nM/Playerimage.png';
+
+let player = { x: 170, y: 600, w: 60, h: 60 };
+let objects = [], bullets = [];
+// [난이도 up] 초기 게임 속도 및 난이도 배율 증가
+let score = 0, initialGameSpeed = 9, gameSpeed, gameState = 'READY', difficulty = 1.0;
+
+function resetGame() {
+    // UI 숨기기
+    retryBtn.style.display = 'none';
+    canvas.style.cursor = 'none'; // 커서 다시 숨김
+
+    objects = []; bullets = []; score = 0; gameSpeed = initialGameSpeed; difficulty = 1.0;
+    player.x = 170; player.y = 600; // 위치 초기화
+    gameState = 'PLAYING';
+    
+    // 음악 재생 (혹시 멈춰있다면)
+    if (bgm.paused) bgm.play().catch(e => console.log("음악 재생 실패:", e));
+    
+    update();
+}
+
+// [공유하기 포기] 관련 기능 및 버튼 코드는 완전히 제거되었습니다.
+
+function update() {
+    if (gameState !== 'PLAYING') return;
+
+    // [난이도 up] 생성 확률 가파르게 상승
+    if (Math.random() < 0.07 * difficulty) objects.push({ type: 'poop', x: Math.random() * (GAME_WIDTH-50), y: -50, w: 40, h: 40 });
+    if (Math.random() < 0.02) objects.push({ type: 'money', x: Math.random() * (GAME_WIDTH-50), y: -50, w: 40, h: 40 });
+
+    objects.forEach((obj, i) => {
+        obj.y += gameSpeed;
+        
+        // [수정] 충돌 판정 세밀화 (이유 없는 죽음 방지)
+        let poopMargin = 12;
+        let moneyMargin = 5;
+
+        if (obj.type === 'poop') {
+            if (obj.y + obj.h - poopMargin > player.y + poopMargin && obj.y + poopMargin < player.y + player.h - poopMargin &&
+                obj.x + obj.w - poopMargin > player.x + poopMargin && obj.x + poopMargin < player.x + player.w - poopMargin) {
+                gameState = 'GAMEOVER';
+                endGame();
+            }
+        } else if (obj.type === 'money') {
+            if (obj.y + obj.h - moneyMargin > player.y + moneyMargin && obj.y + moneyMargin < player.y + player.h - moneyMargin &&
+                obj.x + obj.w - moneyMargin > player.x + moneyMargin && obj.x + moneyMargin < player.x + player.w - moneyMargin) {
+                // [기능 유지] 돈 먹으면 5점
+                score += 5; 
+                objects.splice(i, 1);
+            }
+        }
+        
+        // [총알 슈팅] 총알과 똥 충돌 판정 (기능 유지)
+        bullets.forEach((b, bi) => {
+            if (obj.type === 'poop' && b.y < obj.y + obj.h && b.y > obj.y && b.x > obj.x && b.x < obj.x + obj.w) {
+                objects.splice(i, 1); bullets.splice(bi, 1);
+                // [기능 유지] 똥 맞추면 5점
+                score += 5;
+            }
+        });
+        if (obj.y > GAME_HEIGHT) objects.splice(i, 1);
+    });
+
+    // 총알 이동 (속도 up)
+    bullets.forEach((b, i) => { b.y -= 18; if (b.y < 0) bullets.splice(i, 1); });
+
+    // [난이도 up] 속도 및 생성 증가 폭 확대
+    difficulty += 0.0008; gameSpeed += 0.0025;
+    draw();
+    requestAnimationFrame(update);
+}
+
+function endGame() {
+    retryBtn.style.display = 'block'; // 버튼 보이기
+    canvas.style.cursor = 'default'; // 커서 다시 보이기
+}
+
+function draw() {
+    ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    
+    const FONT_FMT = "Gmarket Sans";
+    
+    if (gameState === 'READY') {
+        ctx.fillStyle = 'white'; 
+        ctx.font = `bold 35px ${FONT_FMT}`;
+        ctx.fillText("고양이 똥피하기", GAME_WIDTH/2, 300);
+        ctx.font = `20px ${FONT_FMT}`;
+        ctx.fillText("클릭/터치하여 시작!", GAME_WIDTH/2, 360);
+    } else if (gameState === 'GAMEOVER') {
+        ctx.fillStyle = '#ff4d4d'; 
+        ctx.font = `bold 45px ${FONT_FMT}`;
+        ctx.fillText("GAME OVER", GAME_WIDTH/2, 220);
+        ctx.fillStyle = 'white'; 
+        ctx.font = `bold 35px ${FONT_FMT}`;
+        ctx.fillText(`Score: ${score}`, GAME_WIDTH/2, 280);
+        
+    } else {
+        // [플레이어] 이미지 그리기
+        if(playerImg.complete) ctx.drawImage(playerImg, player.x, player.y, player.w, player.h);
+        
+        // [적/아이템] 이모지 그리기
+        ctx.font = "40px serif"; 
+        ctx.fillStyle = "black";
+        objects.forEach(o => { ctx.fillText(o.type==='poop'?'💩':'💸', o.x + 20, o.y + 20); });
+        
+        // [총알] 빨간색 선 (속도감 up)
+        bullets.forEach(b => { ctx.fillStyle='red'; ctx.fillRect(b.x - 2.5, b.y, 5, 18); });
+        
+        // [점수] 상단 표시
+        ctx.textAlign = 'left';
+        ctx.fillStyle='white'; ctx.font=`bold 25px ${FONT_FMT}`; ctx.fillText(`Score: ${score}`, 20, 40);
+    }
+}
+
+// [이동 자유로 되게] 마우스 및 터치 이벤트 처리
+const handleMove = (clientX, clientY) => {
+    if (gameState !== 'PLAYING') return;
+    const rect = canvas.getBoundingClientRect();
+    // 마우스 커서 위치가 플레이어 중앙이 되도록 자유 이동
+    player.x = Math.max(0, Math.min(GAME_WIDTH - player.w, clientX - rect.left - player.w/2));
+    player.y = Math.max(0, Math.min(GAME_HEIGHT - player.h, clientY - rect.top - player.h/2));
+};
+
+// PC 이동 (mousemove)
+window.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+// 모바일 이동 (touchmove)
+window.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 0) handleMove(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: false });
+
+// [입력] 클릭/터치 처리
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState === 'GAMEOVER') {
+        // HTML 버튼 클릭으로 처리되므로 캔버스 클릭은 무시
+    } else if (gameState === 'PLAYING') {
+        // [슈팅] 클릭/터치 시 총알 발사
+        bullets.push({x: player.x+player.w/2, y: player.y});
+    } else if (gameState === 'READY') {
+        // 첫 시작 시 음악 재생 (브라우저 정책 준수)
+        bgm.play().catch(e => console.log("음악 재생 실패:", e));
+        resetGame();
+    }
+});
+
+// 터치 슈팅 (모바일)
+canvas.addEventListener('touchstart', (e) => {
+    if (gameState === 'PLAYING') {
+        bullets.push({x: player.x+player.w/2, y: player.y});
+        e.preventDefault(); // 클릭 이벤트 중복 방지
+    }
+});
+
+// 이미지 로딩 대기 후 그리기
+playerImg.onload = () => { draw(); };
+// 이미 로딩된 경우를 대비
+if (playerImg.complete) draw();
+</script>
+</body>
+</html>
